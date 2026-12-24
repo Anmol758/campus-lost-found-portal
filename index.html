@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Campus Lost & Found Portal</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6fb;color:#20283b}
+header{background:#172554;color:white;padding:22px 7%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header h1{margin:0;font-size:25px}
+nav button,.primary{background:#2563eb;color:white;border:0;padding:11px 17px;border-radius:7px;cursor:pointer;margin:4px}
+nav button:hover,.primary:hover{background:#1d4ed8}
+button:disabled{opacity:.6;cursor:not-allowed}
+.hero{padding:55px 7%;background:#dbeafe}
+.hero h2{font-size:34px;margin:0 0 12px}
+main{padding:30px 7%;min-height:400px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 14px;border:1px solid #ccd2df;border-radius:6px;font:inherit}
+form,.panel{background:white;padding:22px;border-radius:10px;box-shadow:0 2px 10px #0000000d;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.item{background:white;border-radius:10px;padding:18px;box-shadow:0 2px 10px #0000000d;margin-bottom:15px;min-width:0}
+.item h3{margin-top:5px}
+.item-photo{width:100%;height:200px;object-fit:contain;background:#eef2f7;border-radius:8px;margin-bottom:12px}
+.tag{display:inline-block;padding:5px 9px;border-radius:5px;background:#dbeafe;color:#1e40af;font-size:12px}
+.tag.found{background:#dcfce7;color:#166534}
+.hidden{display:none!important}
+.muted{color:#64748b;font-size:14px}
+.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.compare-grid img{width:100%;height:220px;object-fit:contain;background:#eef2f7;border-radius:8px}
+.compare-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:12px;min-width:0}
+#message{margin:15px 0;font-weight:bold}
+footer{text-align:center;padding:25px;color:#64748b}
+@media(max-width:600px){
+ .hero h2{font-size:26px}
+ .compare-grid{grid-template-columns:1fr}
+ .compare-grid img{height:190px}
+ main{padding:22px 5%}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Campus Lost & Found</h1>
+  <nav>
+    <button onclick="showSection('home')">Home</button>
+    <button onclick="openReport('lost')">Report Lost</button>
+    <button onclick="openReport('found')">Report Found</button>
+  </nav>
+</header>
+
+<section class="hero">
+  <h2>Lost something? Found something?</h2>
+  <p>Help reunite lost belongings with their owners through our campus community.</p>
+  <button class="primary" onclick="openReport('lost')">Report Lost Item</button>
+  <button class="primary" onclick="openReport('found')">Report Found Item</button>
+</section>
+
+<main>
+
+<section id="home">
+  <h2>Recently Reported Items</h2>
+  <p class="muted">Browse lost and found reports submitted by students.</p>
+
+  <div class="toolbar">
+    <select id="filter" onchange="loadItems()" style="max-width:220px">
+      <option value="">All Items</option>
+      <option value="lost">Lost Items</option>
+      <option value="found">Found Items</option>
+    </select>
+    <button class="primary" onclick="loadItems()">Refresh</button>
+  </div>
+
+  <div id="message"></div>
+  <div id="items" class="grid"></div>
+</section>
+
+<section id="report" class="hidden">
+  <h2>Submit an Item Report</h2>
+
+  <form id="reportForm">
+    <label>Report Type</label>
+    <select id="reportType" required>
+      <option value="lost">Lost</option>
+      <option value="found">Found</option>
+    </select>
+
+    <label>Item Title</label>
+    <input id="title" required placeholder="Example: Black HP Laptop">
+
+    <label>Description</label>
+    <textarea id="description" rows="3" placeholder="Describe the item"></textarea>
+
+    <label>Location</label>
+    <input id="location" required placeholder="Example: College Library">
+
+    <label>Contact Email</label>
+    <input id="contact" type="email" required placeholder="your@email.com">
+
+    <label>Upload Item Photograph</label>
+    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    <p class="muted">JPEG, PNG or WebP. Maximum size: 5 MB.</p>
+
+    <button class="primary" type="submit">Submit Report</button>
+    <button type="button" onclick="showSection('home')">Cancel</button>
+  </form>
+</section>
+
+<section id="details" class="hidden">
+  <button class="primary" onclick="showSection('home')">← Back to Home</button>
+  <div id="detailContent"></div>
+</section>
+
+</main>
+
+<footer>
+  Campus Lost & Found Portal | Powered by AWS Cloud
+</footer>
+
+<script>
+
+const API = "https://jj4coeve34.execute-api.ap-southeast-2.amazonaws.com/dev";
+
+let currentItems = [];
+
+function showSection(section) {
+  ["home","report","details"].forEach(id => {
+    document.getElementById(id).classList.toggle("hidden",id!==section);
+  });
+}
+
+function openReport(type) {
+  document.getElementById("reportType").value=type;
+  showSection("report");
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[c]));
+}
+
+function imageHTML(url,title) {
+  if(!url) {
+    return `<div class="item-photo" style="display:flex;align-items:center;justify-content:center;color:#64748b">Image not available</div>`;
+  }
+
+  return `<img class="item-photo" src="${escapeHTML(url)}" alt="${escapeHTML(title)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+  <div class="item-photo" style="display:none;align-items:center;justify-content:center;color:#64748b">Image unavailable</div>`;
+}
+
+async function loadItems() {
+  const container=document.getElementById("items");
+  const message=document.getElementById("message");
+
+  container.innerHTML="";
+  message.textContent="Loading reports...";
+
+  try {
+    const type=document.getElementById("filter").value;
+    const response=await fetch(API+"/items"+(type?"?reportType="+encodeURIComponent(type):""));
+
+    if(!response.ok) throw new Error("API request failed: "+response.status);
+
+    const data=await response.json();
+    currentItems=data.items||[];
+
+    message.textContent=currentItems.length+" report(s) found.";
+
+    if(!currentItems.length) {
+      container.innerHTML="<p>No reports available.</p>";
+      return;
+    }
+
+    container.innerHTML=currentItems.map(item=>`
+      <article class="item">
+        ${imageHTML(item.photoUrl,item.title)}
+        <span class="tag ${item.reportType==="found"?"found":""}">
+          ${escapeHTML((item.reportType||"item").toUpperCase())}
+        </span>
+        <h3>${escapeHTML(item.title)}</h3>
+        <p>${escapeHTML(item.description||"No description provided.")}</p>
+        <p>📍 ${escapeHTML(item.location)}</p>
+        <p class="muted">Status: ${escapeHTML(item.status||"OPEN")}</p>
+        <button class="primary" onclick="viewItem('${encodeURIComponent(item.itemId)}')">
+          View Details
+        </button>
+      </article>
+    `).join("");
+
+  } catch(error) {
+    message.textContent="Could not load reports. Check API connection and CORS settings.";
+    console.error(error);
+  }
+}
+
+async function getItem(id) {
+  const response=await fetch(API+"/item?itemId="+encodeURIComponent(id));
+  const data=await response.json();
+
+  if(!response.ok) {
+    throw new Error(data.error||"Item not found");
+  }
+
+  return data.item||data;
+}
+
+async function viewItem(encodedId) {
+  const id=decodeURIComponent(encodedId);
+  showSection("details");
+
+  const content=document.getElementById("detailContent");
+  content.innerHTML="Loading item details...";
+
+  try {
+    const item=await getItem(id);
+
+    content.innerHTML=`
+      <div class="panel">
+        ${imageHTML(item.photoUrl,item.title)}
+        <h2>${escapeHTML(item.title)}</h2>
+        <span class="tag ${item.reportType==="found"?"found":""}">
+          ${escapeHTML((item.reportType||"").toUpperCase())}
+        </span>
+        <p><b>Description:</b> ${escapeHTML(item.description||"Not provided")}</p>
+        <p><b>Location:</b> ${escapeHTML(item.location)}</p>
+        <p><b>Status:</b> ${escapeHTML(item.status)}</p>
+        <p><b>AI Analysis:</b> ${escapeHTML(item.aiStatus||"Pending")}</p>
+        <p><b>AI Detected Text:</b> ${escapeHTML(item.aiDetectedText||"Not available")}</p>
+        <p><b>AI Labels:</b> ${escapeHTML((item.aiLabels||[]).map(x=>typeof x==="string"?x:(x.Name||x.name||"")).join(", ")||"Not available")}</p>
+        <p><b>Contact:</b> ${escapeHTML(item.contact||"Not provided")}</p>
+        <button class="primary" onclick="findMatches('${encodeURIComponent(id)}')">
+          Find Possible Matches
+        </button>
+      </div>
+      <div id="matches"></div>
+    `;
+
+  } catch(error) {
+    content.textContent="Unable to load item details: "+error.message;
+  }
+}
+
+async function findMatches(encodedId) {
+  const id=decodeURIComponent(encodedId);
+  const output=document.getElementById("matches");
+
+  output.innerHTML="<div class='panel'>Searching for possible matches...</div>";
+
+  try {
+    const original=await getItem(id);
+
+    const response=await fetch(API+"/match",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({itemId:id})
+    });
+
+    const data=await response.json();
+
+    if(!response.ok) {
+      throw new Error(data.error||"Matching failed");
+    }
+
+    const matches=data.matches||data.possibleMatches||original.possibleMatches||[];
+
+    if(!matches.length) {
+      output.innerHTML="<div class='panel'><h3>No possible matches found.</h3></div>";
+      return;
+    }
+
+    let html=`
+      <div class="panel">
+        <h2>Visual Image Comparison</h2>
+        <h3>Original Report</h3>
+        <div class="compare-card">
+          ${imageHTML(original.photoUrl,original.title)}
+          <h3>${escapeHTML(original.title)}</h3>
+          <p>${escapeHTML(original.reportType||"")}</p>
+          <p>📍 ${escapeHTML(original.location)}</p>
+        </div>
+      </div>
+      <h2>Possible Matches (${matches.length})</h2>
+    `;
+
+    for(const match of matches) {
+      let candidate=match;
+      let photoUrl=match.photoUrl||"";
+
+      if(match.itemId) {
+        try {
+          candidate=await getItem(match.itemId);
+          photoUrl=candidate.photoUrl||photoUrl;
+        } catch(error) {
+          console.warn("Could not load matched item:",error);
+        }
+      }
+
+      html+=`
+        <div class="panel">
+          <h3>${escapeHTML(candidate.title||match.title||"Possible Match")}</h3>
+
+          <div class="compare-grid">
+            <div class="compare-card">
+              <b>Original Image</b>
+              ${imageHTML(original.photoUrl,original.title)}
+              <p>${escapeHTML(original.title)}</p>
+            </div>
+
+            <div class="compare-card">
+              <b>Possible Match Image</b>
+              ${imageHTML(photoUrl,candidate.title||match.title)}
+              <p>${escapeHTML(candidate.title||match.title||"Possible Match")}</p>
+            </div>
+          </div>
+
+          <p><b>Match Score:</b> ${escapeHTML(match.matchScore??"N/A")}%</p>
+          <p><b>Location:</b> ${escapeHTML(candidate.location||match.location||"Unknown")}</p>
+          <p><b>Report Type:</b> ${escapeHTML(candidate.reportType||match.reportType||"Unknown")}</p>
+          <p><b>AI Labels:</b> ${escapeHTML((candidate.aiLabels||[]).map(x=>typeof x==="string"?x:(x.Name||x.name||"")).join(", ")||"Not available")}</p>
+        </div>
+      `;
+    }
+
+    output.innerHTML=html;
+
+  } catch(error) {
+    output.textContent="Could not compare items: "+error.message;
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(",")[1]);
+    reader.onerror=reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById("reportForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+
+  const button=event.target.querySelector('button[type="submit"]');
+  button.disabled=true;
+  button.textContent="Submitting...";
+
+  try {
+    const body={
+      reportType:document.getElementById("reportType").value,
+      title:document.getElementById("title").value.trim(),
+      description:document.getElementById("description").value.trim(),
+      location:document.getElementById("location").value.trim(),
+      contact:document.getElementById("contact").value.trim()
+    };
+
+    const photo=document.getElementById("photo").files[0];
+
+    if(photo) {
+      if(photo.size>5*1024*1024) {
+        throw new Error("Image must be 5 MB or smaller.");
+      }
+
+      if(!["image/jpeg","image/png","image/webp"].includes(photo.type)) {
+        throw new Error("Please upload a JPEG, PNG or WebP image.");
+      }
+
+      body.imageBase64=await fileToBase64(photo);
+
+      // Include common MIME property names for backend compatibility.
+      body.imageContentType=photo.type;
+      body.imageMimeType=photo.type;
+      body.mimeType=photo.type;
+    }
+
+    const response=await fetch(API+"/report",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body)
+    });
+
+    const data=await response.json();
+
+    if(!response.ok) {
+      throw new Error(data.error||"Report submission failed");
+    }
+
+    alert("Report submitted successfully! Item ID: "+data.itemId);
+
+    event.target.reset();
+    showSection("home");
+    loadItems();
+
+  } catch(error) {
+    alert("Error: "+error.message);
+  } finally {
+    button.disabled=false;
+    button.textContent="Submit Report";
+  }
+});
+
+loadItems();
+
+</script>
+</body>
+</html>
