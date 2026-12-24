@@ -129,10 +129,6 @@ The included Matching Engine uses a transparent rule-based score based on text o
 - Administrative dashboard and report moderation.
 - Support for multiple campuses.
 
-## Screenshots
-
-Add project screenshots to the `screenshots/` folder. See `screenshots/README.md` for the suggested list.
-
 ## Author
 
 **Anmol Gajbhiye**
